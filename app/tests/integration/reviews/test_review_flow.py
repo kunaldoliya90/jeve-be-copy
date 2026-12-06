@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from api.consts import ErrorCode, SSEEvent
 from core.settings import config
@@ -1547,3 +1547,58 @@ def test_browsing_a_review_with_no_recalculation_is_a_404(
 def test_browsing_an_unknown_review_is_also_a_404(api: TestClient) -> None:
     response = api.get(f"{REVIEWS}unknown-review-id/recalculation/rows/")
     assert response.status_code == 404
+
+
+# ------------------------------------------------------- the workbook integrity review
+
+
+def test_the_integrity_review_is_served_and_downloadable(
+    api: TestClient, unfamiliar_workbook: bytes
+) -> None:
+    """Shown at the end of the report and downloadable as the workbook the business named."""
+    review_id = _finish(api, unfamiliar_workbook)
+    detail = api.get(f"{REVIEWS}{review_id}/").json()
+
+    assert detail["integrity"] is not None
+    assert detail["integrity"]["sheets"], "every sheet is listed in the coverage"
+
+    response = api.get(f"{REVIEWS}{review_id}/integrity/workbook/")
+    assert response.status_code == 200
+    assert "Excel_Anomaly_Review.xlsx" in response.headers["content-disposition"]
+    book = load_workbook(BytesIO(response.content))
+    assert book.sheetnames[0] == "Executive Summary"
+    assert len(book.sheetnames) == 7
+
+
+def test_an_unrecognised_workbook_still_gets_its_integrity_review(
+    api: TestClient, unreadable_workbook: bytes
+) -> None:
+    """Nothing in it depends on the entry type, so a file nobody could check still gets it."""
+    review_id = _finish_as(api, unreadable_workbook, None)
+
+    assert api.get(f"{REVIEWS}{review_id}/").json()["integrity"] is not None
+
+
+def test_the_integrity_workbook_of_an_unknown_review_is_a_404(api: TestClient) -> None:
+    response = api.get(f"{REVIEWS}rev_nope/integrity/workbook/")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == ErrorCode.REVIEW_NOT_FOUND
+
+
+def test_a_record_stored_before_the_integrity_review_is_a_404(
+    api: TestClient, unfamiliar_workbook: bytes
+) -> None:
+    """Records are write-once, so one written before the review existed never gets one."""
+    stored = store_of(api).read(_finish(api, unfamiliar_workbook))
+    assert stored is not None
+    store_of(api).write(
+        stored.model_copy(update={"review_id": "rev_legacy", "integrity": None}),
+        file_name="legacy.xlsx",
+        reuse_key=None,
+    )
+
+    response = api.get(f"{REVIEWS}rev_legacy/integrity/workbook/")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == ErrorCode.INTEGRITY_NOT_STORED

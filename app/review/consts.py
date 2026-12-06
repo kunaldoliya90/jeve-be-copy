@@ -133,3 +133,91 @@ FORMULA_SEARCH_ROWS: Final = 200
 
 One sample working holds its whole first row as constants, so stopping at the first row would
 report a file with 2,136 formulas in it as having no calculation rules at all."""
+
+
+# --- the workbook integrity review (orchestrator/integrity.py) --------------------------
+
+EXCEL_ERROR_VALUES: Final = frozenset(
+    {"#REF!", "#N/A", "#VALUE!", "#DIV/0!", "#NAME?", "#NUM!", "#NULL!", "#SPILL!", "#CALC!"}
+)
+"""Every error value Excel writes into a cell."""
+
+INTEGRITY_MIN_PATTERN: Final = 5
+"""Formulas a column needs before a formula that differs, or a value typed among them, reads
+as a break in a pattern rather than as two unrelated cells."""
+
+INTEGRITY_DOMINANT_SHARE: Final = 0.8
+"""Share of a column's formulas that must share one shape for it to be the column's pattern.
+Below it the column carries two legitimate patterns and no formula is singled out. Also the
+share a numeric column must hold numbers for text in it to be an anomaly."""
+
+INTEGRITY_RECORD_ROW_SHARE: Final = 0.5
+"""A row is a record when at least this share of its table's columns hold something.
+
+A profiled table runs on past its last record through blank and subtotal rows - 186 of them
+on one sample working - and testing those would report every column as incomplete."""
+
+INTEGRITY_MIN_STAT_ROWS: Final = 20
+"""Values a column needs before its spread, its sign or its uniqueness means anything."""
+
+INTEGRITY_OUTLIER_Z: Final = 5.0
+"""Robust z-score, on the log of the magnitude, beyond which a value is an outlier.
+
+Amounts in these workbooks are spread multiplicatively - a senior salary is a multiple of a
+junior one, not a fixed amount more - so the score is taken on log10(|x|) with the median
+absolute deviation as the scale. A daily rate keyed as 100,000 against a column around 300
+scores above 10; a rate three times the median scores about 2, and is not flagged."""
+
+MAD_TO_SIGMA: Final = 0.6745
+"""Scales a median absolute deviation to a standard deviation for normally spread data."""
+
+INTEGRITY_CONSTANT_SHARE: Final = 0.95
+"""Share of a column holding one value for that value to be the column's standard rate, so a
+value that differs from it is a rate deviation."""
+
+INTEGRITY_SIGN_SHARE: Final = 0.98
+"""Share of a column that must be zero or positive for a negative in it to be unexpected."""
+
+INTEGRITY_COMPLETENESS_SHARE: Final = 0.95
+"""Share of records a column must fill for a blank in it to be a missing value rather than a
+column the preparer fills only where it applies."""
+
+INTEGRITY_IDENTIFIER_SHARE: Final = 0.98
+"""Share of distinct values above which a column identifies its rows, so a repeat is a
+duplicate identifier."""
+
+INTEGRITY_REPEAT_RUN: Final = 5
+"""Consecutive identical typed values that read as a pasted block rather than coincidence."""
+
+INTEGRITY_REPEAT_DISTINCT_SHARE: Final = 0.5
+"""A column must otherwise vary this much for a run of repeats in it to be unusual."""
+
+INTEGRITY_FORMAT_SHARE: Final = 0.9
+"""Share of a column's numbers carrying one format for a differently formatted cell to stand
+out."""
+
+INTEGRITY_SYSTEMATIC_CELLS: Final = 10
+"""Cells one exception must cover to be reported as a systematic pattern, not an isolated one."""
+
+INTEGRITY_TOP_ITEMS: Final = 5
+"""Items listed in each part of the overall assessment. The annexure always lists all."""
+
+INTEGRITY_WORKBOOK_NAME: Final = "Excel_Anomaly_Review.xlsx"
+"""The file name the business asked the downloadable review to carry."""
+
+INTEGRITY_OUTLIER_HIGH_RATIO: Final = 10
+"""An outlier must also be at least this many times the column's median size. The robust score
+alone flags any value outside a tight cluster - employer rates sit within a few points of each
+other - and a reviewer acts on an order of magnitude, the shape a keying error takes."""
+
+INTEGRITY_OUTLIER_LOW_RATIO: Final = 0.01
+"""A small outlier must be at most this share of the median size. Stricter than the high side
+on purpose: half a day against a column of twenty-five, or a part-month accrual, is ordinary."""
+
+INTEGRITY_BALANCED_SHARE: Final = 0.01
+"""A column whose net is within this share of its gross is a debit-and-credit column, where a
+negative is a credit and the largest line is the balancing one: neither is an anomaly."""
+
+TOTAL_ROW_WORD: Final = "total"
+"""A row labelled with this word ("Total", "Grand Total", "Sous-total") is a total row, not a
+record, and is left out of the record tests; total formulas are tested on their own."""

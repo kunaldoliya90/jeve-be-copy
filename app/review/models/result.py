@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.consts import RiskRating
 from review.models.evidence import EvidenceItem, PIIFinding
+from review.models.integrity import IntegrityReview
 from review.models.recalculation import EntryRecalculation
 from review.models.split_summary import SplitSummary
 from review.models.verdicts import CheckOutcome, Status
@@ -240,6 +241,14 @@ class ReviewResult(BaseModel):
             "approved formula, record by record, against what was booked. None where the "
             "entry type states no formula, where the working could not be bound, and on "
             "every record written before the work paper existed."
+        ),
+    )
+    integrity: IntegrityReview | None = Field(
+        default=None,
+        description=(
+            "The workbook integrity review: formula consistency, typed overrides, outliers, "
+            "completeness, hidden content and the carried reconciliations, unscored. None on "
+            "records written before it existed."
         ),
     )
     report: ReportPayload | None = Field(default=None)

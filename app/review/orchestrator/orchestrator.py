@@ -61,6 +61,7 @@ from review.models.evidence import (
     MethodologyReading,
     PictureReading,
 )
+from review.models.integrity import IntegrityReview
 from review.models.plan import ExecutionPlan, PlanStep
 from review.models.recalculation import (
     DiscrepancyKind,
@@ -83,6 +84,7 @@ from review.models.verdicts import Challenge, CheckOutcome, ReviewFlag, Status, 
 from review.models.workbook import WorkbookProfile
 from review.models.workbook_data import WorkbookData
 from review.orchestrator.diagnosis import diagnose
+from review.orchestrator.integrity import build_integrity_review
 from review.orchestrator.planner import (
     merge,
     plan_from_recipes,
@@ -213,6 +215,8 @@ class ReviewRun:
     recalculation: EntryRecalculation | None = None
     """The entry recalculation work paper, from step 13c. Held for the same reason: the
     live view and a re-read of the record must never report the entry differently."""
+    integrity: IntegrityReview | None = None
+    """The workbook integrity review, assembled at step 18 after the split. Unscored."""
     layout_key: str = ""
     layout_hit: bool = False
     je_type: JETypeContext | None = None
@@ -1011,6 +1015,29 @@ class ReviewOrchestrator:
                     "components": len(paper.components),
                 },
             )
+        # The integrity review carries the split's tie-outs and the recalculation, so it is
+        # assembled after both. Every cell of every sheet again: executor work.
+        run.integrity = await loop.run_in_executor(
+            None,
+            partial(
+                build_integrity_review,
+                data=data,
+                profile=measured,
+                content=content,
+                split_summary=run.split_summary,
+                recalculation=run.recalculation,
+            ),
+        )
+        await self._emit(
+            run,
+            SSEEvent.STEP_FINISHED,
+            step="18",
+            name="Workbook integrity review",
+            detail={
+                "observations": len(run.integrity.observations),
+                "exceptions": len(run.integrity.exceptions),
+            },
+        )
         report, written = await summarise(
             self._provider,
             self._prompts,
@@ -1371,6 +1398,13 @@ class ReviewOrchestrator:
         it is written to the store like any other, because a review that vanishes on a
         restart is indistinguishable from one that was never uploaded.
         """
+        if run.data is not None:
+            # Nothing here depends on the entry type, so a file nobody could check still
+            # gets its forensic read.
+            run.integrity = await asyncio.get_running_loop().run_in_executor(
+                None,
+                partial(build_integrity_review, data=run.data, profile=profile, content=content),
+            )
         run.report = diagnose(
             binding,
             profile,
@@ -1405,6 +1439,7 @@ class ReviewOrchestrator:
             evidence_register=run.context.evidence_register,
             split_summary=run.split_summary,
             recalculation=run.recalculation,
+            integrity=run.integrity,
             report=run.report or ReportPayload(headline=_headline_for(run)),
             audit=AuditTrail(
                 versions=dict(run.context.versions),

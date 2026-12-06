@@ -34,10 +34,12 @@ from api.pydanticmodels.review_models import (
 from core.apiview import APIView
 from core.settings import config
 from review.agents.summary import headline_for
+from review.consts import INTEGRITY_WORKBOOK_NAME
 from review.context.loader import ContextError, ContextLoader
 from review.models.context import OBSERVATION_AREA, CheckSpec, JETypeContext
 from review.models.verdicts import CheckOutcome
 from review.models.workbook import TableProfile
+from review.orchestrator.integrity_workbook import integrity_workbook
 from review.orchestrator.orchestrator import (
     ReviewOrchestrator,
     ReviewRun,
@@ -322,6 +324,51 @@ class ReviewWorkbookView(APIView):
         )
 
 
+class ReviewIntegrityWorkbookView(APIView):
+    """The integrity review as Excel_Anomaly_Review.xlsx, built from the stored record.
+
+    Read from the store only, like the workbook download: the file is the record's own
+    review, so it cannot disagree with the page.
+    """
+
+    @classmethod
+    @APIView.configure(
+        tags=[ApiTag.REVIEWS],
+        summary="Download the workbook integrity review as Excel",
+        responses={
+            404: {
+                "model": ErrorResponse,
+                "description": "No such review, or it was stored without an integrity review",
+            },
+        },
+    )
+    async def get(cls, request: Request, review_id: str) -> Response:
+        stored = request.app.state.store.read(review_id)
+        if stored is None or stored.integrity is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=ErrorResponse(
+                    error_code=ErrorCode.REVIEW_NOT_FOUND
+                    if stored is None
+                    else ErrorCode.INTEGRITY_NOT_STORED,
+                    message=f"No review with id {review_id}"
+                    if stored is None
+                    else "This review was stored before the integrity review existed",
+                    review_id=review_id,
+                ).model_dump(mode="json"),
+            )
+        content = integrity_workbook(
+            stored.integrity,
+            file_name=stored.audit.file_name or review_id,
+            review_id=review_id,
+        )
+        return Response(
+            content=content,
+            media_type=_WORKBOOK_MEDIA_TYPES[".xlsx"],
+            headers={"Content-Disposition": f'attachment; filename="{INTEGRITY_WORKBOOK_NAME}"'},
+        )
+
+
 class ReviewEventsView(APIView):
     """Server-Sent Events for one review. The stream closes when the review ends."""
 
@@ -429,6 +476,8 @@ def _detail(run: ReviewRun) -> ReviewDetail:
         # The same object step 20 stored, so the live view and a re-read of the record can
         # never report the split differently.
         detail = detail.model_copy(update={"split_summary": run.split_summary})
+    if run.integrity is not None:
+        detail = detail.model_copy(update={"integrity": run.integrity})
     if run.report is not None:
         detail = detail.model_copy(
             update={
