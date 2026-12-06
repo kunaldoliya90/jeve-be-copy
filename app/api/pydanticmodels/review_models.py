@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.consts import ErrorCode, JETypeSource, SSEEvent
 from review.models.context import OBSERVATION_AREA, JETypeContext
 from review.models.evidence import EvidenceItem
+from review.models.integrity import IntegrityReview
 from review.models.recalculation import EntryRecalculation
 from review.models.result import AICallRecord, ReviewResult, ScoringMethod
 from review.models.split_summary import SplitSummary
@@ -365,6 +366,16 @@ class ReviewDetail(BaseModel):
             "here would be a mapping layer that hides drift rather than preventing it."
         ),
     )
+    integrity: IntegrityReview | None = Field(
+        default=None,
+        description=(
+            "The workbook integrity review, downloadable as Excel_Anomaly_Review.xlsx: "
+            "executive observations, the annexure of exceptions with exact cells, the "
+            "reconciliations carried from the review, what was covered, and the overall "
+            "assessment. Unscored. None on a record stored before it existed. Carried as the "
+            "harness model, like the two work papers."
+        ),
+    )
     needs_person: list[CheckView] = Field(default_factory=list)
     next_steps: list[str] = Field(default_factory=list)
     untraced_numbers: list[str] = Field(
@@ -456,6 +467,7 @@ class ReviewDetail(BaseModel):
             # working memory and are gone; this paper is the arithmetic itself, so a
             # re-read shows a reviewer exactly what the run showed them.
             recalculation=result.recalculation,
+            integrity=result.integrity,
             needs_person=[stored_check(outcome, je_spec) for outcome in result.needs_person],
             cost=CostView(
                 ai_calls=len(result.audit.ai_calls),

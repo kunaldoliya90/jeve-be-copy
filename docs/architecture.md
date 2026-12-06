@@ -83,6 +83,13 @@ conclusion comes from a tool or a routing rule.
   from Excel's own format string, so a workbook with different classes on a differently
   shaped tab needs no edit. It is written with the record, because its arithmetic is the
   evidence.
+- Step 18 also assembles the **workbook integrity review** (`orchestrator/integrity.py`), the
+  business's forensic read of the workbook itself: formula consistency, typed overrides,
+  outliers, completeness, total ranges, hidden content, external links, and the
+  reconciliations carried from the recalculation and the split. Deterministic and unscored;
+  shown just before the cost on the report and downloadable as `Excel_Anomaly_Review.xlsx` from
+  `GET /reviews/{id}/integrity/workbook/`, written from the stored record with every string
+  as text.
 - Business knowledge is versioned YAML in `review/context/`, SHA-hashed into every review's
   audit trail and reuse key, so no stored result is served across a rule change.
 - Every model call is metered and recorded against the numbered step that made it, so

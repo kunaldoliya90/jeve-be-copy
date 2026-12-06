@@ -112,6 +112,9 @@ app/
                         drawings. _parse() refuses an oversized part or any part declaring a
                         doctype or entity: the file is an upload, and those declarations are
                         what make the expansion attacks work
+      package.py        the workbook package read part by part (sheet XML, .xlsb records),
+                        size-capped and refusing doctype/entity parts; read by the
+                        integrity review for hidden content, links and names
       profiler.py       step 5: profile() -> WorkbookProfile. Tables (widest-header-first
                         claim over candidate rows at a population discontinuity), column
                         types/totals, R1C1 shapes, lineage, defects (typed-over formulas)
@@ -230,6 +233,20 @@ app/
                         title, column title or category anywhere. resolve_references()
                         rewrites a formula with each reference replaced by that column's
                         header: a substitution, never a translation
+      integrity.py      step 18's workbook integrity review (business brief, 2026-12-06):
+                        build_integrity_review() reads every table and sheet for formula
+                        deviations, missing formulas, typed overrides and zeros, error values,
+                        #REF!, self-references, totals whose range omits or double-counts rows,
+                        log-scale outliers, rate deviations, unexpected negatives, numbers as
+                        text, blanks, duplicate rows/identifiers and format breaks; the package
+                        for hidden sheets/rows/columns, merged cells, external links, manual
+                        calculation and #REF! names; and carries the recalculation and the
+                        split's tie-outs as the reconciliation. Grouped into numbered
+                        observations by theme, worst first, with an annexure of exact cells,
+                        severity, confidence and confirmed/probable/potential. Unscored, no
+                        model. Thresholds are INTEGRITY_* in review/consts.py
+      integrity_workbook.py  integrity_workbook(): the same review as the seven-sheet
+                        Excel_Anomaly_Review.xlsx; every string written as text, never a formula
       planner.py        step 11: plan_from_recipes() for every check that states one;
                         propose_steps() asks AI-2 only about checks with no recipe, and a
                         step for any other check is discarded. split_out(plan, tool) lifts
@@ -293,6 +310,10 @@ app/
       split_summary.py  SplitBasis, CategoryRef, ComponentSplit (+.shares), SplitTieOut,
                         DerivedRule, WalkStep, RowWalkthrough, ExceptionTest, SplitSummary:
                         the work paper, written with the record and served with it
+      integrity.py      IntegrityTheme, IntegrityCategory (27, THEME_OF), Severity, Confidence,
+                        FindingType, IntegrityException, IntegrityObservation,
+                        ReconciliationLine, SheetCoverage, TestCoverage, IntegrityAssessment,
+                        IntegrityReview: stored on ReviewResult.integrity, served on ReviewDetail
       result.py         ScoringMethod, AreaScore, Score, ReportPayload, EntryIdentity,
                         AICallRecord (+step, name, model), ToolRunRecord, AuditTrail,
                         ReviewResult (+entry)
@@ -774,6 +795,17 @@ These are the user's choices. They override the guidelines; do not flag them in 
 ## Log
 
 Newest first, one line per change. Add a line with every change.
+
+- 2026-12-06: workbook integrity review, ported from the Protiviti line (business brief:
+  "Excel workbook integrity, anomaly and formula consistency review"). New
+  `models/integrity.py`, `orchestrator/integrity.py` (step 18, after the split; also on the
+  unidentified path), `orchestrator/integrity_workbook.py`, `extract/package.py` (the package
+  reader it needs), `INTEGRITY_*` constants and `GET /reviews/{id}/integrity/workbook/`
+  (`ReviewIntegrityWorkbookView`, `ErrorCode.INTEGRITY_NOT_STORED`). Deterministic and
+  unscored; stored as `ReviewResult.integrity`, served on `ReviewDetail.integrity`, and
+  downloadable as the seven-sheet Excel_Anomaly_Review.xlsx with every string written as
+  text. Records stored before it carry `integrity: null` and the download answers 404. No new
+  dependency. 19 new tests.
 
 - 2026-11-04 (9): the recalculation card names the columns it reads. Reported from the UI:
   the headline read "Total Provision CP + Rebuilt RTT accrual / 12", which is the *staged*
